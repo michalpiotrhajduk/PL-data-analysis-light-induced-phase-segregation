@@ -1,0 +1,174 @@
+#PL-data-analysis-light-induced-phase-segregation
+
+import pandas as pd
+import numpy as np
+
+# Output filename
+name = "Results_PLdata.txt"
+
+# Pixel ranges
+A1, A2 = 1, 650     # Background range (left side)
+B1, B2 = 1600, 2047   # Background range (right side)
+L1, L2 = 775, 800     # Laser range
+S1, S2 = 860, 1500    # Perovskite spectrum range
+
+# Input files
+file_data = 'PLdata.txt'
+file_dark = 'PLdata_DARK.txt'
+
+# Helper functions
+
+def read_txt_file(filepath):
+    """Reads a text file into a list of lists of strings."""
+    with open(filepath, 'r') as f:
+        return [line.strip().split() for line in f if line.strip()]
+
+def write_txt_file(filepath, data):
+    """Writes a list of lists to a text file."""
+    with open(filepath, 'w') as f:
+        for row in data:
+            f.write('\t'.join(map(str, row)) + '\n')
+
+# Main program logic
+
+print("Loading files...")
+data1 = read_txt_file(file_data)
+data2 = read_txt_file(file_dark)
+
+# Append the last row from the DARK file to the data
+data1.append(data2[-1])
+
+# Pad rows to equal length with zeros
+max_cols = max(len(row) for row in data1)
+for row in data1:
+    while len(row) < max_cols:
+        row.append("0")
+
+print("Transposing and initial cleaning...")
+# Transpose data (swap rows and columns)
+transposed = list(map(list, zip(*data1)))
+
+# Remove erroneous header from the last row (after transposition)
+if len(transposed) > 0:
+    transposed[-1][0] = None
+    transposed = [row for row in transposed if row[0] is not None]
+
+# Zero out the first cell of the data row (index 2)
+if len(transposed) > 2:
+    transposed[2][0] = "0"
+
+# Save raw transposed data (optional)
+write_txt_file('Transposed_RAW.txt', transposed)
+
+# Convert to a NumPy array of floats
+transposedS = np.array(transposed[2:])
+try:
+    transposedS = transposedS.astype(float)
+except ValueError:
+    print("Warning: Non-numeric values found, replacing with 0")
+    transposedS[transposedS == ''] = '0'
+    transposedS = transposedS.astype(float)
+
+# Split data into components
+time = transposedS[0]       # Time row
+results = time[1:]          # Time values for the results table (without header '0')
+mtx = transposedS[1:]       # Main data matrix (without the time row)
+
+x = mtx[:, [0]]             # Column 0: Wavelengths (X-axis)
+bkg_col = mtx[:, [-1]]      # Last column: DARK (background from file)
+
+# Weights (wavelengths) for specific ranges
+L_weights = mtx[L1:L2, 0]
+S_weights = mtx[S1:S2, 0]
+
+print("Subtracting background (DARK)...")
+# Step 1: Subtract the DARK column from all measurement columns
+res = mtx[:, 1:-1] - mtx[:, [-1]]
+
+# Re-attach the background column at the end (for diagnostic purposes)
+res = np.hstack((res, bkg_col))
+
+n = res.shape[1]  # Number of columns (time-series measurements)
+
+# Initialize result matrices
+averages = np.zeros((3, n))
+# Increase row count to 7 (adding 2 rows for derivatives)
+sums = np.zeros((7, n))
+
+print(f"Processing {n} spectra...")
+
+# LOOP OVER ALL MEASUREMENTS (COLUMNS)
+for col in range(n):
+
+    # --- BASELINE CORRECTION ---
+    avg1 = np.mean(res[A1:A2, col])
+    avg2 = np.mean(res[B1:B2, col])
+    avg3 = (avg1 + avg2) / 2
+
+    # Save background averages to statistics
+    averages[0, col] = avg1
+    averages[1, col] = avg2
+    averages[2, col] = avg3
+
+    # Subtract baseline from the entire column
+    res[:, col] -= avg3
+
+    # Slice ranges for Laser and Spectrum
+    L_vals = res[L1:L2, col]
+    S_vals = res[S1:S2, col]
+
+    # --- PEROVSKITE CALCULATIONS (S) ---
+    sum_s = np.sum(S_vals)
+    sums[0, col] = sum_s  # Total intensity
+
+    # --- FWHM CALCULATION (FULL WIDTH AT HALF MAXIMUM) ---
+    max_val = np.max(S_vals)
+    half_max = max_val / 2.0
+    indices = np.where(S_vals >= half_max)[0]
+
+    if len(indices) > 1:
+        fwhm_val = S_weights[indices[-1]] - S_weights[indices[0]]
+    else:
+        fwhm_val = 0
+
+    sums[4, col] = fwhm_val  # Save to 5th row (index 4)
+
+    # --- PEAK POSITION (WEIGHTED AVERAGE WITH NEGATIVE VALUES CUT OFF) ---
+    # Mask: discard only values <= 0 (negative after background subtraction)
+    mask = S_vals > 0
+
+    filtered_S_vals = S_vals[mask]
+    filtered_S_weights = S_weights[mask]
+
+    sum_filtered = np.sum(filtered_S_vals)
+    if sum_filtered != 0 and len(filtered_S_vals) > 0:
+        sums[1, col] = np.sum(filtered_S_vals * filtered_S_weights) / sum_filtered
+    else:
+        sums[1, col] = 0
+
+    # --- LASER CALCULATIONS (L) ---
+    sum_l = np.sum(L_vals)
+    sums[2, col] = sum_l  # Laser intensity
+
+    if sum_l != 0:
+        sums[3, col] = np.sum(L_vals * L_weights) / sum_l
+    else:
+        sums[3, col] = 0
+
+# --- CALCULATING DERIVATIVES WITH RESPECT TO TIME ---
+time_vals = results.astype(float)
+# np.gradient automatically computes the numerical derivative (central difference) with respect to time
+sums[5, :] = np.gradient(sums[0, :], time_vals)  # Time derivative of PL intensity (dI/dt)
+sums[6, :] = np.gradient(sums[1, :], time_vals)  # Time derivative of weighted average wavelength (dλ/dt)
+
+print("Saving results...")
+
+results_final = np.vstack((results, sums, averages))
+results_final = np.transpose(results_final)
+
+np.savetxt(name, results_final, fmt='%.4f', delimiter='\t')
+
+# Save spectra matrix for heatmaps in Origin
+res_with_x = np.hstack((x, res))
+transposedS_final = np.vstack((time, res_with_x))
+np.savetxt('TransposedS.txt', transposedS_final, fmt='%.2f', delimiter='\t')

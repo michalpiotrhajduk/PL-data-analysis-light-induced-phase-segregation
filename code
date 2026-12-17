@@ -117,7 +117,7 @@ for col in range(n):
     L_vals = res[L1:L2, col]
     S_vals = res[S1:S2, col]
 
-    # --- PEROVSKITE CALCULATIONS (S) ---
+    # --- LUMINESCENCE CALCULATIONS (S) ---
     sum_s = np.sum(S_vals)
     sums[0, col] = sum_s  # Total intensity
 
@@ -171,4 +171,4 @@ np.savetxt(name, results_final, fmt='%.4f', delimiter='\t')
 # Save spectra matrix for heatmaps in Origin
 res_with_x = np.hstack((x, res))
 transposedS_final = np.vstack((time, res_with_x))
-np.savetxt('TransposedS.txt', transposedS_final, fmt='%.2f', delimiter='\t')
+np.savetxt('Transposed_PLdata.txt', transposedS_final, fmt='%.2f', delimiter='\t')

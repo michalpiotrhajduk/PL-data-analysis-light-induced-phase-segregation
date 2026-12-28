@@ -24,7 +24,7 @@ The program also calculated symmetric time derivatives of λ_sw and PL_c, intend
     dλ_sw,i / dt = (λ_sw,i+1 - λ_sw,i-1) / (t_i+1 - t_i-1)
 
 where λ_sw,i-1 and λ_sw,i+1 are the values of λ_sw obtained from the measurements taken before and after the measurement that gave λ_sw,i. The derivative of PL_c was calculated using an analogous formula. The output file also stored the mean background intensity on the short-wavelength side, on the long-wavelength side, and their arithmetic mean. The purpose was to make it easier to identify possible recording of light from outside the setup, or baseline drift.
-Groups of measurements taken in the dark phases (measurements were taken during light phases - illumination of samples; and dark phases - recovery of samples in the dark, illumination only during infrequent measurements) were averaged because of rapid changes of λ_sw and PL_c within them, which reduced the readability of the plots.
+Groups of measurements taken in the dark phases (measurements were performed during light phases - illumination of samples; and dark phases - recovery of samples in the dark, illumination only during infrequent measurements) were averaged because of rapid changes of λ_sw and PL_c within them, which reduced the readability of the plots.
 
 Output file
 
@@ -37,7 +37,7 @@ The Results file consists of the following eleven columns:
 6. FWHM
 7. Time derivative of PL_c
 8. Time derivative of λ_sw
-9. Mean background intensity - left side
-10. Mean background intensity - right side
+9. Mean background intensity - short-wavelength side
+10. Mean background intensity - long-wavelength side
 11. Mean background intensity - arithmetic mean of both sides
 
